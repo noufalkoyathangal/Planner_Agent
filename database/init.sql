@@ -45,6 +45,53 @@ CREATE TABLE IF NOT EXISTS knowledge_base (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+CREATE TABLE sku_master (
+    sku_id VARCHAR(50) PRIMARY KEY,
+    product_name VARCHAR(200) NOT NULL,
+    category VARCHAR(100) NOT NULL,
+    cost DECIMAL(10,2) NOT NULL,
+    suggested_retail_price DECIMAL(10,2),
+    lifecycle_stage VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE store_master (
+    store_id VARCHAR(50) PRIMARY KEY,
+    store_name VARCHAR(200) NOT NULL,
+    store_type VARCHAR(50) NOT NULL,
+    location_tier VARCHAR(20) NOT NULL,
+    capacity INTEGER NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE vendor_master (
+    vendor_id VARCHAR(50) PRIMARY KEY,
+    vendor_name VARCHAR(200) NOT NULL,
+    payment_terms VARCHAR(20) NOT NULL,
+    lead_time_days INTEGER NOT NULL,
+    minimum_order_quantity INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE workflows (
+    workflow_id UUID PRIMARY KEY,
+    workflow_type VARCHAR(50) NOT NULL,
+    creator_id VARCHAR(50) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    data JSONB NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE workflow_actions (
+    action_id UUID PRIMARY KEY,
+    workflow_id UUID REFERENCES workflows(workflow_id),
+    user_id VARCHAR(50) NOT NULL,
+    action_type VARCHAR(20) NOT NULL,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    description TEXT,
+    metadata JSONB
+);
 -- Create indexes for better performance
 CREATE INDEX IF NOT EXISTS idx_conversations_user_session ON conversations(user_id, session_id);
 CREATE INDEX IF NOT EXISTS idx_conversations_created_at ON conversations(created_at);

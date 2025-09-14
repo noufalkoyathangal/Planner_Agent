@@ -1,108 +1,91 @@
-# File: backend/main.py
-"""
-FastAPI application entry point for AURA AI Agent system.
-Configures the web server, middleware, and application lifecycle.
-"""
-
-from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from loguru import logger
+import asyncio
 
-from backend.api.routes import router
-from backend.core.database import db_manager
-from backend.core.logging import setup_logging
-from config.settings import settings
+# Import existing components
+from backend.api.routes import router as existing_router
 
+# Import new enhanced components
+from backend.api.enhanced_endpoints import router as enhanced_router
+from backend.core.data_integration import (
+    data_integration_manager, 
+    PLMConnector, 
+    ERPConnector, 
+    POSConnector
+)
+# from backend.core.business_workflows import workflow_engine, initialize_demo_users
+from backend.core.export_integration import integration_manager
+from backend.configs import config
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """
-    Application lifespan manager.
-    Handles startup and shutdown procedures for the FastAPI application.
-    """
-    # Startup
-    logger.info("Starting AURA AI Agent API server")
-    try:
-        # Initialize database connections
-        await db_manager.initialize()
-        logger.info("Database connections initialized successfully")
-
-        # Log configuration
-        logger.info(f"Running in {settings.environment} mode")
-        logger.info(f"Debug mode: {settings.debug}")
-
-        yield
-
-    except Exception as e:
-        logger.error(f"Failed to initialize application: {e}")
-        raise
-    finally:
-        # Shutdown
-        logger.info("Shutting down AURA AI Agent API server")
-        await db_manager.shutdown()
-        logger.info("Cleanup completed successfully")
-
-
-# Create FastAPI application
 app = FastAPI(
-    title="AURA AI Agent API",
-    description="Conversational AI system for multi-agent retail planning orchestration",
-    version="0.1.0",
-    docs_url="/docs" if settings.debug else None,
-    redoc_url="/redoc" if settings.debug else None,
-    lifespan=lifespan
+    title="AURA - AI Unified Retail Agents",
+    description="Complete retail planning system with ML-driven agents",
+    version="2.0.0"
 )
 
-# Add CORS middleware for frontend integration
+# CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8501", "http://127.0.0.1:8501"],  # Streamlit frontend
+    allow_origins=["*"],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Include API routes
-app.include_router(router, prefix="/api/v1")
+# Include routers
+# app.include_router(existing_router)
+app.include_router(enhanced_router)
 
+@app.on_event("startup")
+async def startup_event():
+    """Initialize system components on startup"""
+    
+    # Initialize data connectors
+    if config.PLM_API_URL:
+        plm_connector = PLMConnector({
+            "api_url": config.PLM_API_URL,
+            "api_key": config.PLM_API_KEY
+        })
+        data_integration_manager.register_connector(plm_connector)
+    
+    if config.ERP_API_URL:
+        erp_connector = ERPConnector({
+            "connection_string": config.ERP_API_URL,
+            "database_type": "postgresql"
+        })
+        data_integration_manager.register_connector(erp_connector)
+    
+    if config.POS_API_URL:
+        pos_connector = POSConnector({
+            "api_endpoint": config.POS_API_URL,
+            "store_ids": ["store_001", "store_002"]  # Configure as needed
+        })
+        data_integration_manager.register_connector(pos_connector)
+    
+    # Connect all data sources
+    await data_integration_manager.connect_all()
+    
+    # Initialize ERP clients for export integration
+    if config.ERP_API_URL:
+        integration_manager.add_erp_client("primary_erp", {
+            "base_url": config.ERP_API_URL,
+            "api_key": config.ERP_API_KEY,
+            "system_type": "generic"
+        })
+    
+    print("✅ AURA system initialized successfully")
 
-# Root endpoint
-@app.get("/", include_in_schema=False)
-async def root():
-    """Root endpoint with basic API information"""
-    return JSONResponse({
-        "message": "AURA AI Agent API",
-        "version": "0.1.0",
-        "status": "running",
-        "docs_url": "/docs" if settings.debug else "disabled",
-        "environment": settings.environment
-    })
-
-# Health check at root level
-@app.get("/health", include_in_schema=False)
-async def health():
-    """Simple health check endpoint"""
-    return JSONResponse({
-        "status": "healthy",
-        "service": "aura-ai-agent-api"
-    })
-
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Clean up on shutdown"""
+    await data_integration_manager.disconnect_all()
+    print("🔄 AURA system shutdown complete")
 
 if __name__ == "__main__":
     import uvicorn
-
-    # Configure logging
-    setup_logging()
-
-    # Run the application
     uvicorn.run(
-        "main:app",
-        host=settings.backend_host,
-        port=settings.backend_port,
-        reload=settings.debug,
-        log_config=None,  # Use our custom logging
-        access_log=False,  # Disable uvicorn access logs
+        "main:app", 
+        host=config.API_HOST, 
+        port=config.API_PORT, 
+        reload=True
     )

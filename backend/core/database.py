@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 from sqlalchemy import text
 
-from config import settings
+from config.settings import settings
 
 
 class DatabaseManager:
